@@ -71,6 +71,36 @@ Lokale Ausgaben und Umgebungen sind ausgeschlossen, insbesondere:
 python scripts/map_to_rdf.py <kbob-workbook.xlsx> <areamgmt-workbook.xlsx> --out out/schemaforge-smoke
 ```
 
+### Versionierung der Data Dictionaries
+
+SchemaForge trennt die stabile Identität einer Dictionary-Reihe von ihren
+unveränderlichen Releases. Die `DictionaryUri` bezeichnet die Reihe, während
+`DictionaryVersion` als `MAJOR.MINOR.PATCH` in die Release-IRI aufgenommen
+wird. Der RDF-Export verwendet dafür DCAT 3 und behält die bisherigen
+Dublin-Core-Beziehungen aus Kompatibilitätsgründen bei:
+
+- Reihe: `dcat:DatasetSeries`
+- Release: `dcat:Dataset` und `dd:DataDictionary`
+- Reihe zu Release: `dcat:hasVersion` und `dcterms:hasVersion`
+- Release zu Reihe: `dcat:isVersionOf`, `dcterms:isVersionOf` und `dcat:inSeries`
+- Versionswert: `dcat:version` und kompatibel `owl:versionInfo`
+- Vorgänger: `dcat:previousVersion`, wenn `PreviousDictionaryVersion` gesetzt ist
+
+Unterstützte optionale Headerfelder:
+
+- `PreviousDictionaryVersion`: vorheriger veröffentlichter SemVer-Wert
+- `ReleaseDate`: Publikationsdatum im Format `YYYY-MM-DD`
+- `VersionNotes`: freier Hinweis zu den Änderungen des Releases
+
+Versionierte Ressourcen wie Klassen, Merkmale, Datenvorlagen und
+Enumerationswerte bleiben unter der jeweiligen Release-IRI unveränderlich.
+Neue Releases werden angehängt und dürfen frühere Releases nicht ersetzen.
+`dcat:hasCurrentVersion` wird absichtlich nicht in append-only Artefakte
+geschrieben: Dieser Zeiger ist veränderliche Metadaten der Reihe und müsste bei
+jedem Release den alten Wert gezielt zurückziehen. Der aktuelle Release kann
+stattdessen aus der freigegebenen SemVer-Reihenfolge bestimmt oder in einem
+separat verwalteten Metadatengraph gepflegt werden.
+
 ### I14Y-Bundle-Export
 
 ```bash

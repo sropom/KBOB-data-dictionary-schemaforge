@@ -18,6 +18,11 @@ SCHEMA = Namespace('https://schema.org/')
 DCAT = Namespace('http://www.w3.org/ns/dcat#')
 DCAT_DATASET_SERIES = URIRef('http://www.w3.org/ns/dcat#DatasetSeries')
 DCAT_IN_SERIES = URIRef('http://www.w3.org/ns/dcat#inSeries')
+DCAT_HAS_VERSION = URIRef('http://www.w3.org/ns/dcat#hasVersion')
+DCAT_IS_VERSION_OF = URIRef('http://www.w3.org/ns/dcat#isVersionOf')
+DCAT_PREVIOUS_VERSION = URIRef('http://www.w3.org/ns/dcat#previousVersion')
+DCAT_VERSION = URIRef('http://www.w3.org/ns/dcat#version')
+DCAT_VERSION_NOTES = URIRef('http://www.w3.org/ns/dcat#versionNotes')
 
 
 def slug(s):
@@ -708,6 +713,22 @@ def dictionary_version_uri_from_header(header, dict_prefix=''):
     return URIRef(f"{resource_base_from_header(header, dict_prefix).rstrip('/')}/")
 
 
+def previous_dictionary_version_uri_from_header(header, dict_prefix=''):
+    previous_version = version_segment(header.get('PreviousDictionaryVersion'))
+    if not previous_version:
+        return None
+    current_version = version_segment(header.get('DictionaryVersion'))
+    if previous_version == current_version:
+        raise ValueError('PreviousDictionaryVersion must differ from DictionaryVersion')
+    if not re.fullmatch(r'\d+\.\d+\.\d+', previous_version):
+        raise ValueError(
+            'PreviousDictionaryVersion must use semantic version MAJOR.MINOR.PATCH: '
+            f"{header.get('PreviousDictionaryVersion')}"
+        )
+    family_base = dictionary_family_from_header(header, dict_prefix)
+    return URIRef(f"{family_base.rstrip('/')}/{previous_version}/")
+
+
 def legacy_prefix_for_path(path):
     name = Path(path).name.casefold()
     return BDCH if 'area' in name or 'areamgmt' in name else ''
@@ -807,8 +828,13 @@ def main(argv=None):
         g.add((dataset_uri, RDF.type, DD.DataDictionary))
         g.add((dictionary_series_uri, RDF.type, DCAT_DATASET_SERIES))
         g.add((dataset_uri, DCTERMS.isVersionOf, dictionary_series_uri))
+        g.add((dataset_uri, DCAT_IS_VERSION_OF, dictionary_series_uri))
         g.add((dataset_uri, DCAT_IN_SERIES, dictionary_series_uri))
         g.add((dictionary_series_uri, DCTERMS.hasVersion, dataset_uri))
+        g.add((dictionary_series_uri, DCAT_HAS_VERSION, dataset_uri))
+        previous_version_uri = previous_dictionary_version_uri_from_header(header, prefix)
+        if previous_version_uri is not None:
+            g.add((dataset_uri, DCAT_PREVIOUS_VERSION, previous_version_uri))
         dictionary_name_en = header.get('DictionaryName (EN)') or Path(path).stem
         g.add((dataset_uri, RDFS.label, Literal(str(dictionary_name_en), lang='en')))
         if header.get('DictionaryName (DE)'):
@@ -820,7 +846,16 @@ def main(argv=None):
         if header.get('DictionaryCode'):
             g.add((dataset_uri, DCTERMS.identifier, Literal(str(header.get('DictionaryCode')))))
         if header.get('DictionaryVersion'):
-            g.add((dataset_uri, OWL.versionInfo, Literal(str(header.get('DictionaryVersion')))))
+            dictionary_version = Literal(str(header.get('DictionaryVersion')))
+            g.add((dataset_uri, OWL.versionInfo, dictionary_version))
+            g.add((dataset_uri, DCAT_VERSION, dictionary_version))
+        if header.get('VersionNotes'):
+            g.add((dataset_uri, DCAT_VERSION_NOTES, Literal(str(header.get('VersionNotes')))))
+        if header.get('ReleaseDate'):
+            release_date = str(header.get('ReleaseDate')).strip()
+            if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', release_date):
+                raise ValueError(f'ReleaseDate must use YYYY-MM-DD: {release_date}')
+            g.add((dataset_uri, DCTERMS.issued, Literal(release_date, datatype=XSD.date)))
         if header.get('I14yDatasetUri'):
             g.add((dataset_uri, DCAT.landingPage, URIRef(str(header.get('I14yDatasetUri')).strip())))
         source_workbook_uri = URIRef(f'{base}/source-workbooks/{slug(Path(path).name)}')

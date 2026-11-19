@@ -6,7 +6,7 @@ import sys
 
 from openpyxl import load_workbook
 from rdflib import Graph, Literal, Namespace, URIRef
-from rdflib.namespace import RDF, RDFS, SKOS, DCTERMS, OWL, DCAT, PROV
+from rdflib.namespace import RDF, RDFS, SKOS, DCTERMS, OWL, DCAT, PROV, XSD
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
@@ -142,6 +142,33 @@ class EnumerationMappingTests(unittest.TestCase):
             'https://lindas.admin.ch/fobl/kbob/dd-fm/ifma/data_dictionary_area_management/0.5.0/',
         )
 
+    def test_previous_dictionary_version_uri_uses_series_identity(self):
+        header = {
+            'DictionaryUri': 'https://lindas.admin.ch/fobl/kbob/dd-fm/0.3.0/',
+            'DictionaryVersion': '0.3.0',
+            'PreviousDictionaryVersion': '0.2.0',
+        }
+        self.assertEqual(
+            str(map_to_rdf.previous_dictionary_version_uri_from_header(header)),
+            'https://lindas.admin.ch/fobl/kbob/dd-fm/0.2.0/',
+        )
+
+    def test_previous_dictionary_version_must_be_distinct_semver(self):
+        same = {
+            'DictionaryUri': 'https://example.com/dictionary',
+            'DictionaryVersion': '1.0.0',
+            'PreviousDictionaryVersion': '1.0.0',
+        }
+        with self.assertRaisesRegex(ValueError, 'must differ'):
+            map_to_rdf.previous_dictionary_version_uri_from_header(same)
+        invalid = {
+            'DictionaryUri': 'https://example.com/dictionary',
+            'DictionaryVersion': '1.0.0',
+            'PreviousDictionaryVersion': 'release-2025',
+        }
+        with self.assertRaisesRegex(ValueError, 'semantic version'):
+            map_to_rdf.previous_dictionary_version_uri_from_header(invalid)
+
     def test_missing_enumeration_id_uses_validator_canonical_suffix(self):
         schemes, _by_designation, diagnostics = map_to_rdf.build_enumerations([
             {
@@ -219,6 +246,7 @@ class EnumerationMappingTests(unittest.TestCase):
         self.assertIn((dataset, RDF.type, DD.DataDictionary), graph)
         self.assertIn((series, RDF.type, URIRef('http://www.w3.org/ns/dcat#DatasetSeries')), graph)
         self.assertIn((dataset, DCTERMS.isVersionOf, series), graph)
+        self.assertIn((dataset, map_to_rdf.DCAT_IS_VERSION_OF, series), graph)
         self.assertIn((dataset, URIRef('http://www.w3.org/ns/dcat#inSeries'), series), graph)
         self.assertIn((series, DCTERMS.hasVersion, dataset), graph)
         self.assertEqual(len(list(graph.subjects(RDF.type, DD.DataDictionary))), 2)
